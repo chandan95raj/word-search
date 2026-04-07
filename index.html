@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Search - Chandan Raj</title>
+
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+            --card: rgba(30, 41, 59, 0.6);
+            --text: #f1f5f9;
+            --accent: #22c55e;
+        }
+
+        body.light {
+            --bg: #f8fafc;
+            --card: rgba(255, 255, 255, 0.8);
+            --text: #0f172a;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1e1b4b, #0f172a);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /* HEADER */
+        header {
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(to right, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .top-bar {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* CARD */
+        #game {
+            background: var(--card);
+            backdrop-filter: blur(15px);
+            padding: 20px;
+            border-radius: 20px;
+            margin-top: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        /* GRID */
+        #grid {
+            display: grid;
+            gap: 6px;
+        }
+
+        /* Purane CSS mein in hisso ko update karein ya add karein */
+
+        * {
+            box-sizing: border-box;
+            touch-action: manipulation;
+            /* Isse text select nahi hoga */
+            -webkit-user-select: none;
+            /* Safari */
+            -ms-user-select: none;
+            /* IE 10+ */
+            user-select: none;
+            /* Standard syntax */
+        }
+
+        h1,
+        p,
+        .word-item {
+            user-select: none;
+        }
+
+        .cell {
+            width: 38px;
+            height: 38px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .cell:hover {
+            transform: scale(1.1);
+        }
+
+        .cell.selected {
+            background: var(--primary);
+        }
+
+        .cell.found {
+            background: var(--accent);
+        }
+
+        /* WORD LIST */
+        #words {
+            margin-top: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .word {
+            padding: 6px 12px;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .word.done {
+            text-decoration: line-through;
+            background: var(--accent);
+        }
+
+        /* BUTTONS */
+        button {
+            border: none;
+            padding: 10px 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            background: var(--primary);
+            color: white;
+        }
+
+        button:hover {
+            opacity: 0.8;
+        }
+
+        /* MOBILE */
+        @media(max-width:450px) {
+            .cell {
+                width: 30px;
+                height: 30px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>Word Search</h1>
+        <div class="top-bar">
+            <span id="timer">⏱️ 0s</span>
+            <span id="score">⭐ 0</span>
+            <button onclick="toggleTheme()">🌙 Toggle</button>
+        </div>
+    </header>
+
+    <div id="game">
+        <div id="grid"></div>
+        <div id="words"></div>
+    </div>
+
+    <div class="top-bar">
+        <button onclick="init()">🔄 New Game</button>
+    </div>
+
+    <script>
+        const SIZE = 10;
+
+        const WORD_POOL = [
+            'HTML', 'CSS', 'JAVASCRIPT', 'REACT', 'PYTHON', 'NODE', 'API', 'CODE', 'UI', 'UX',
+            'DATA', 'SERVER', 'CLIENT', 'DEBUG', 'LOGIC', 'ARRAY', 'OBJECT', 'LOOP', 'STACK',
+            'QUEUE', 'GRAPH', 'TREE', 'ALGO', 'BINARY', 'SEARCH', 'SORT', 'MOBILE', 'APP'
+        ];
+
+        let WORDS = [];
+
+        let grid = [];
+        let selected = [];
+        let found = [];
+        let score = 0;
+        let timer = 0;
+        let interval;
+
+        // 🔊 SOUND EFFECTS
+        const clickSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-select-click-1109.mp3");
+        const successSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-correct-answer-tone-2870.mp3");
+        const winSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-winning-chimes-2015.mp3");
+
+        // 📳 VIBRATION
+        function vibrate(ms = 50) {
+            if (navigator.vibrate) {
+                navigator.vibrate(ms);
+            }
+        }
+
+        // 🎲 RANDOM WORD GENERATOR
+        function getRandomWords(count = 8) {
+            let shuffled = [...WORD_POOL].sort(() => 0.5 - Math.random());
+            return shuffled.slice(0, count);
+        }
+
+        function init() {
+            grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(''));
+            found = [];
+            selected = [];
+            score = 0;
+            timer = 0;
+
+            // 🔄 NEW WORDS EVERY TIME
+            WORDS = getRandomWords();
+
+            clearInterval(interval);
+            interval = setInterval(() => {
+                timer++;
+                document.getElementById('timer').innerText = `⏱️ ${timer}s`;
+            }, 1000);
+
+            document.getElementById('score').innerText = `⭐ ${score}`;
+
+            WORDS.forEach(placeWord);
+            fillGrid();
+            render();
+        }
+
+        function placeWord(word) {
+            let dirs = [[1, 0], [0, 1], [1, 1], [-1, 1]];
+            let placed = false;
+
+            while (!placed) {
+                let [dx, dy] = dirs[Math.floor(Math.random() * dirs.length)];
+                let row = Math.floor(Math.random() * SIZE);
+                let col = Math.floor(Math.random() * SIZE);
+
+                let ok = true;
+
+                for (let i = 0; i < word.length; i++) {
+                    let r = row + dy * i;
+                    let c = col + dx * i;
+
+                    if (r < 0 || c < 0 || r >= SIZE || c >= SIZE ||
+                        (grid[r][c] !== '' && grid[r][c] !== word[i])) {
+                        ok = false; break;
+                    }
+                }
+
+                if (ok) {
+                    for (let i = 0; i < word.length; i++) {
+                        grid[row + dy * i][col + dx * i] = word[i];
+                    }
+                    placed = true;
+                }
+            }
+        }
+
+        function fillGrid() {
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (!grid[r][c]) {
+                        grid[r][c] = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+                    }
+                }
+            }
+        }
+
+        function render() {
+            const g = document.getElementById('grid');
+            g.innerHTML = '';
+            g.style.gridTemplateColumns = `repeat(${SIZE},1fr)`;
+
+            grid.forEach((row, r) => {
+                row.forEach((letter, c) => {
+                    let div = document.createElement('div');
+                    div.className = 'cell';
+                    div.innerText = letter;
+
+                    div.onmousedown = () => startSelect(r, c, div);
+                    div.onmouseover = () => dragSelect(r, c, div);
+
+                    g.appendChild(div);
+                });
+            });
+
+            document.body.onmouseup = checkWord;
+
+            document.getElementById('words').innerHTML =
+                WORDS.map(w => `<span id="${w}" class="word">${w}</span>`).join('');
+        }
+
+        function startSelect(r, c, el) {
+            clickSound.play();
+            vibrate(20);
+
+            selected = [{ r, c, el, letter: grid[r][c] }];
+            el.classList.add('selected');
+        }
+
+        function dragSelect(r, c, el) {
+            if (selected.length) {
+                if (!selected.find(s => s.r === r && s.c === c)) {
+                    selected.push({ r, c, el, letter: grid[r][c] });
+                    el.classList.add('selected');
+                }
+            }
+        }
+
+        function checkWord() {
+            if (!selected.length) return;
+
+            let word = selected.map(s => s.letter).join('');
+            let rev = [...word].reverse().join('');
+
+            if (WORDS.includes(word)) mark(word);
+            else if (WORDS.includes(rev)) mark(rev);
+            else clearSelection();
+        }
+
+        function mark(word) {
+            successSound.play();
+            vibrate(100);
+
+            selected.forEach(s => {
+                s.el.classList.remove('selected');
+                s.el.classList.add('found');
+            });
+
+            document.getElementById(word).classList.add('done');
+
+            score += 10;
+            document.getElementById('score').innerText = `⭐ ${score}`;
+
+            found.push(word);
+            selected = [];
+
+            if (found.length === WORDS.length) {
+                winSound.play();
+                vibrate([200, 100, 200]);
+
+                clearInterval(interval);
+                setTimeout(() => alert("🎉 You Win!"), 200);
+            }
+        }
+
+        function clearSelection() {
+            selected.forEach(s => s.el.classList.remove('selected'));
+            selected = [];
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('light');
+        }
+
+        init();
+    </script>
+
+</body>
+
+</html>
